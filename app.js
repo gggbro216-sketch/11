@@ -1624,6 +1624,9 @@
   });
   const previewClose = $('#preview-close');
   if (previewClose) previewClose.addEventListener('click', closePreview);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && previewEl && !previewEl.hidden) closePreview();
+  });
 
   // Публичный API для тестов
   window.__sessionApi = { build: buildSession, apply: applySession, export: exportSession };
