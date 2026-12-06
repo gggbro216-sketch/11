@@ -679,19 +679,79 @@
     clearSearchHits();
   }
 
+  // Человекочитаемое описание действия инструмента
+  function humanTool(name, args) {
+    const a = args || {};
+    const nm = String(name || '');
+    const short = (s) => {
+      s = String(s == null ? '' : s);
+      return s.length > 64 ? s.slice(0, 62) + '…' : s;
+    };
+    if (/^(read_file|open_file|cat)$/.test(nm)) {
+      return { icon: '📖', verb: 'Читает файл', target: a.path || a.file || '', kind: 'read' };
+    }
+    if (/^(write_file|create_file|save_file)$/.test(nm)) {
+      return { icon: '📝', verb: a.path && a.append ? 'Дописывает' : 'Пишет файл', target: a.path || a.file || '', kind: 'write' };
+    }
+    if (/^(edit_file|replace_symbol|replace_lines|insert_lines|revert)$/.test(nm)) {
+      const t = a.path || a.file || '';
+      const rng = (a.from != null && a.to != null) ? ('стр. ' + a.from + '–' + a.to)
+        : (a.line != null) ? ('стр. ' + a.line) : '';
+      return { icon: '✏️', verb: 'Правит код', target: t, extra: rng, kind: 'edit' };
+    }
+    if (/^delete_file$/.test(nm)) return { icon: '🗑', verb: 'Удаляет файл', target: a.path || '', kind: 'edit' };
+    if (/^move_file$/.test(nm)) return { icon: '➡️', verb: 'Перемещает', target: (a.from || '') + ' → ' + (a.to || ''), kind: 'edit' };
+    if (/^(list_files|glob)$/.test(nm)) return { icon: '📂', verb: 'Смотрит файлы', target: a.pattern || '', kind: 'search' };
+    if (/^(search|grep)$/.test(nm)) return { icon: '🔍', verb: 'Ищет', target: short(a.pattern || a.query || ''), kind: 'search' };
+    if (/^(run|run_js|exec|bash|shell)$/.test(nm)) return { icon: '▶', verb: 'Запускает код', target: a.lang ? (a.lang) : '', kind: 'exec' };
+    if (/^(plan|plan_steps)$/.test(nm)) return { icon: '🗺', verb: 'План', target: '', kind: 'plan' };
+    if (/^(web_search|http|web_fetch|download)$/.test(nm)) return { icon: '🌐', verb: 'Интернет', target: short(a.query || a.url || ''), kind: 'net' };
+    if (/^(ask|notify)$/.test(nm)) return { icon: '💬', verb: 'Спрашивает', target: short(a.question || ''), kind: 'meta' };
+    if (/^(memory|save_knowledge)$/.test(nm)) return { icon: '🧠', verb: 'Заметка', target: '', kind: 'meta' };
+    return { icon: '⚙', verb: nm.replace(/_/g, ' '), target: '', kind: 'other' };
+  }
+
   function addToolBlock(name, args) {
     hideHint();
+    const info = humanTool(name, args);
+    const path = info.target || '';
+    const where = info.extra ? (' · ' + info.extra) : '';
     const el = document.createElement('div');
-    el.className = 'tool collapsed';
-    el.innerHTML =
-      '<div class="tool-head"><span class="dot"></span><span>' +
-      escapeHtml(name) + '</span><span class="tool-hint">детали ▸</span></div>' +
-      '<div class="tool-body">выполняется…</div>';
-    const head = el.querySelector('.tool-head');
+    el.className = 'act act-' + info.kind + ' collapsed';
+    el.dataset.tool = name;
+    const parts = [];
+    parts.push('<div class="act-head">');
+    parts.push('<span class="act-icon">' + info.icon + '</span>');
+    parts.push('<span class="act-title">' + escapeHtml(info.verb) + '</span>');
+    if (path) parts.push('<span class="act-file" title="' + escapeAttr(path) + '">' + escapeHtml(path) + where + '</span>');
+    parts.push('<span class="act-status">…</span>');
+    parts.push('<span class="act-chev">▸</span>');
+    parts.push('</div>');
+    parts.push('<div class="act-body"><div class="act-summary">выполняется…</div><div class="act-detail" hidden></div></div>');
+    el.innerHTML = parts.join('');
+    const head = el.querySelector('.act-head');
     head.addEventListener('click', () => el.classList.toggle('collapsed'));
+    el.__info = info;
+    el.__args = args || {};
     chatEl.appendChild(el);
     scrollToBottom();
     return el;
+  }
+
+  function setActSummary(el, text, tone) {
+    if (!el) return;
+    const st = el.querySelector('.act-status');
+    if (st) { st.textContent = tone === 'err' ? '✗' : tone === 'done' ? '✓' : '…'; st.className = 'act-status ' + (tone || ''); }
+    const sum = el.querySelector('.act-summary');
+    if (sum && text != null) { sum.textContent = text; sum.className = 'act-summary ' + (tone || ''); }
+  }
+
+  function setActDetail(el, html) {
+    if (!el) return;
+    const d = el.querySelector('.act-detail');
+    if (!d) return;
+    if (html) { d.innerHTML = html; d.hidden = false; }
+    else { d.innerHTML = ''; d.hidden = true; }
   }
 
   function summarizeArgs(args) {
@@ -807,6 +867,133 @@
     if (result && result.path && result.bytes !== undefined) return '✔ записано: ' + result.path + ' (' + result.bytes + ' байт)';
     if (Array.isArray(result)) return result.map((f) => f.name + '  (' + f.size + ' б)').join('\n') || '(пусто)';
     try { return JSON.stringify(result, null, 2).slice(0, 4000); } catch (e) { return String(result); }
+  }
+  // Заполнить карточку действия результатом
+  function fillToolResult(el, name, args, result, ok) {
+    if (!el) return;
+    const info = el.__info || humanTool(name, args);
+    const kind = info.kind || 'other';
+
+    // Ошибка
+    if (!ok) {
+      const msg = (result && (result.error || result.message)) || 'Ошибка';
+      setActSummary(el, String(msg), 'err');
+      setActDetail(el, '');
+      return;
+    }
+
+    if (kind === 'write' || kind === 'edit') {
+      // Diff: пытаемся достать prev/next из результата или из args
+      let prevText = null, nextText = null;
+      if (result) {
+        if (typeof result.before === 'string' || typeof result.previous === 'string')
+          prevText = (typeof result.before === 'string' ? result.before : result.previous);
+        if (typeof result.after === 'string' || typeof result.content === 'string')
+          nextText = (typeof result.after === 'string' ? result.after : result.content);
+        if (Array.isArray(result.changes) && result.changes[0]) {
+          const c = result.changes[0];
+          if (prevText == null && typeof c.before === 'string') prevText = c.before;
+          if (nextText == null && typeof c.after === 'string') nextText = c.after;
+        }
+      }
+      // args может содержать search/replace для edit_file
+      if (prevText == null && nextText == null && /^edit_file$/.test(name) && args) {
+        const search = String(args.search || '');
+        const repl = String(args.replace != null ? args.replace : '');
+        if (search || repl) {
+          const rows = diffLines(search, repl);
+          const add = rows.filter((r) => r.t === 'add').length;
+          const del = rows.filter((r) => r.t === 'del').length;
+          setActSummary(el, '+' + add + ' −' + del + ' строк', 'done');
+          setActDetail(el, renderDiffHtml(search, repl));
+          return;
+        }
+      }
+      if (prevText != null && nextText != null) {
+        const rows = diffLines(prevText, nextText);
+        const rowsC = compactDiff(rows);
+        const add = rowsC.filter((r) => r.t === 'add').length;
+        const del = rowsC.filter((r) => r.t === 'del').length;
+        setActSummary(el, '+' + add + ' −' + del, 'done');
+        setActDetail(el, renderDiffHtml(prevText, nextText));
+        return;
+      }
+      // Нет prev/next — пишем summary из результата
+      const summary = result && (result.path || result.bytes != null)
+        ? ('готово' + (result.path ? ': ' + result.path : ''))
+        : 'готово';
+      setActSummary(el, summary, 'done');
+      setActDetail(el, '');
+      return;
+    }
+
+    if (kind === 'read') {
+      const bytes = result && result.bytes != null ? result.bytes : null;
+      const lines = result && typeof result.content === 'string' ? result.content.split('\n').length : null;
+      const s = lines != null ? (lines + ' строк' + (bytes != null ? ' · ' + bytes + ' б' : ''))
+        : (bytes != null ? bytes + ' б' : 'прочитано');
+      setActSummary(el, s, 'done');
+      return;
+    }
+
+    if (kind === 'exec') {
+      const out = result && (result.output != null ? result.output : result.stdout);
+      const exit = result && (result.exitCode != null ? result.exitCode : result.code);
+      const tag = exit != null ? 'код ' + exit : 'ok';
+      setActSummary(el, tag, exit != null && exit !== 0 ? 'err' : 'done');
+      if (out) {
+        const txt = String(out);
+        setActDetail(el, '<pre class="act-pre">' + escapeHtml(txt.slice(0, 8000)) + '</pre>');
+      }
+      return;
+    }
+
+    if (kind === 'net') {
+      const s = result && (result.status != null ? 'HTTP ' + result.status : 'ok');
+      setActSummary(el, s, 'done');
+      return;
+    }
+
+    if (kind === 'meta' || kind === 'plan') {
+      setActSummary(el, 'ok', 'done');
+      return;
+    }
+
+    // search/glob/list
+    const res = result && result.results;
+    if (Array.isArray(res)) {
+      setActSummary(el, res.length ? ('найдено ' + res.length) : 'ничего не найдено', 'done');
+      if (res.length) {
+        setActDetail(el, '<pre class="act-pre">' + escapeHtml(
+          res.slice(0, 200).map((r) => {
+            if (r == null) return '';
+            if (typeof r === 'string') return r;
+            const p = r.path || r.file || '';
+            const ln = r.line != null ? ':' + r.line : '';
+            const tx = r.text != null ? r.text : (r.match != null ? r.match : '');
+            return (p + ln + (tx ? '  ' + tx : '')).trim();
+          }).filter(Boolean).join('\n')
+        ) + '</pre>');
+      }
+      return;
+    }
+    const files = Array.isArray(result) ? result : (result && Array.isArray(result.files) ? result.files : null);
+    if (files) {
+      setActSummary(el, files.length ? ('файлов ' + files.length) : 'файлов нет', 'done');
+      if (files.length) {
+        setActDetail(el, '<pre class="act-pre">' + escapeHtml(
+          files.slice(0, 200).map((f) => {
+            if (typeof f === 'string') return f;
+            return (f.path || f.name || '') + (f.size != null ? '  (' + f.size + ' б)' : '');
+          }).join('\n')
+        ) + '</pre>');
+      }
+      return;
+    }
+
+    // other
+    const brief = result && (result.ok === true ? 'ok' : (typeof result === 'string' ? result : ''));
+    setActSummary(el, brief ? String(brief).slice(0, 80) : 'ok', 'done');
   }
 
   // ---------- Панель проекта ----------
@@ -1036,11 +1223,19 @@
             showTyping(false);
             setToolState({ name: name, phase: 'run' });
             assistant = null;
-            toolBlocks.push({ name: name, el: addToolBlock(name, args) });
+            toolBlocks.push({ name: name, args: args, el: addToolBlock(name, args) });
           },
-          onToolEnd: function (name, result) {
+          onToolEnd: function (name, result, args) {
             const ok = !(result && result.ok === false) && !(result && result.error);
             setToolState({ name: name, phase: ok ? 'done' : 'err' });
+            // Находим карточку этого вызова (последнюю с тем же именем без результата)
+            let card = null;
+            for (let i = toolBlocks.length - 1; i >= 0; i--) {
+              if (toolBlocks[i].name === name && !toolBlocks[i].__done) { card = toolBlocks[i]; break; }
+            }
+            if (!card) return;
+            card.__done = true;
+            fillToolResult(card.el, name, card.args, result, ok);
           },
           onError: function (e) { addErrorMessage(e && e.message ? e.message : String(e)); },
           onStepDone: function () {}
@@ -1629,7 +1824,8 @@
 
   // Публичный API для тестов
   window.__sessionApi = { build: buildSession, apply: applySession, export: exportSession };
-  window.__filesApi = { add: addFilesToProject, preview: openPreview, closePreview, attachments: () => attachments.slice() };
+  window.__filesApi = { add: addFilesToProject, preview: openPreview, closePreview, attachments: () => attachments.slice(),
+    act: (name, args, result, ok) => { const el = addToolBlock(name, args); fillToolResult(el, name, args, result, ok !== false); return el; } };
   scrim.addEventListener('click', () => {
     closeDrawer();
   });

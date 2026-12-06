@@ -460,6 +460,109 @@ mark.search-hit.current { background: var(--accent); color: #0f1115; }
   cursor: pointer;
   font-family: var(--mono);
 }
+/* Карточка действия агента */
+.act {
+  margin: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow: hidden;
+  animation: slideUp .16s ease-out;
+}
+.act-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text-dim);
+}
+.act-head:hover { background: var(--bg-3); }
+.act-icon { font-size: 13px; width: 16px; text-align: center; }
+.act-title { font-weight: 600; color: var(--text); white-space: nowrap; }
+.act-file {
+  color: var(--blue);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.act-status {
+  color: var(--muted);
+  font-size: 11px;
+  margin-left: auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.act-status.done { color: var(--accent); }
+.act-status.err { color: var(--red); }
+.act-chev {
+  color: var(--muted);
+  font-size: 10px;
+  transition: transform .15s;
+  flex: 0 0 auto;
+}
+.act:not(.collapsed) .act-chev { transform: rotate(90deg); }
+.act-body { border-top: 1px solid var(--border); }
+.act.collapsed .act-body { display: none; }
+.act-summary {
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.act-summary.done { color: var(--accent-dim); }
+.act-summary.err { color: var(--red); }
+.act:not(.collapsed) .act-summary { display: none; }
+.act-detail { padding: 0 0 6px; }
+.act-detail .diff { margin: 4px 8px; }
+.act-pre {
+  margin: 0 8px 6px;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  font-size: 11px;
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* Цвета иконок по типу */
+.act-write .act-icon, .act-edit .act-icon { color: var(--orange); }
+.act-read .act-icon { color: var(--blue); }
+.act-exec .act-icon { color: var(--accent); }
+.act-net .act-icon { color: var(--purple); }
+.act-plan .act-icon { color: var(--accent-dim); }
+
+/* Diff внутри act — компактнее */
+.act .diff-sum {
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--border);
+}
+.act .diff-sign {
+  display: inline-block;
+  width: 12px;
+  color: var(--muted);
+  user-select: none;
+}
+.act .diff-line.add { background: rgba(126,231,135,0.10); }
+.act .diff-line.add .diff-sign { color: var(--accent); }
+.act .diff-line.add .diff-text { color: var(--accent); }
+.act .diff-line.del { background: rgba(255,123,114,0.10); }
+.act .diff-line.del .diff-sign { color: var(--red); }
+.act .diff-line.del .diff-text { color: var(--red); }
+.act .diff-line.skip { color: var(--muted); font-style: italic; }
+.act .diff-line.ctx { color: var(--text-dim); }
 
 /* Resume (fork) */
 .resume-row {
