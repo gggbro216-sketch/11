@@ -74,24 +74,34 @@
     let reasoning = '';
     const toolCallsByIndex = {};
 
-    // Idle-таймаут: если сервер «висит» и не отдаёт ни одного байта N мс —
-    // рвём чтение, чтобы UI не залипал в ожидании. Значение переопределяется opts.idleMs.
-    const idleMs = Math.max(5000, Math.min(Number(opts.idleMs) || 45000, 180000));
+    // Idle-таймаут: рвём чтение, только если сервер не отдал НИ ОДНОГО байта за N мс.
+    // Таймер ПЕРЕЗАПУСКАЕТСЯ на каждом полученном чанке (reasoning-модели
+    // могут молчать по несколько секунд между кусками — это нормально).
+    const idleMs = Math.max(5000, Math.min(Number(opts.idleMs) || 60000, 300000));
+    let idleTimer = null;
     const closed = { v: false };
     const safeClose = () => {
       if (closed.v) return;
       closed.v = true;
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       try { reader.cancel(); } catch (e) {}
+    };
+    const armIdle = (rejectFn) => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        idleTimer = null;
+        rejectFn(new Error('IDLE_TIMEOUT'));
+      }, idleMs);
     };
 
     try {
       while (true) {
         let read;
         try {
-          read = await Promise.race([
-            reader.read(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('IDLE_TIMEOUT')), idleMs))
-          ]);
+          read = await new Promise((resolve, reject) => {
+            armIdle(reject);
+            reader.read().then(resolve, reject);
+          });
         } catch (e) {
           if (e && e.message === 'IDLE_TIMEOUT') {
             safeClose();
@@ -100,6 +110,7 @@
           safeClose();
           throw e;
         }
+        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
         const { done, value } = read;
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
@@ -114,7 +125,8 @@
           try { chunk = JSON.parse(data); } catch (e) { continue; }
           const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
           if (!delta) continue;
-          const rp = delta.reasoning_content || delta.reasoning || delta.thinking;
+          const rp = delta.reasoning_content || delta.reasoning || delta.thinking ||
+            (delta.details && delta.details.reasoning_content);
           if (typeof rp === 'string' && rp) {
             reasoning += rp;
             if (onReasoning) onReasoning(rp);
