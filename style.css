@@ -869,11 +869,8 @@ mark.search-hit.current { background: var(--accent); color: #0f1115; }
   background: var(--bg);
   display: flex;
   flex-direction: column;
-  transform: translateY(100%);
-  opacity: 0;
-  transition: transform .26s cubic-bezier(.3,.8,.3,1), opacity .2s ease;
 }
-.preview-overlay.open { transform: translateY(0); opacity: 1; }
+.preview-overlay[hidden] { display: none; }
 .preview-head {
   display: flex;
   align-items: center;

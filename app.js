@@ -1608,12 +1608,11 @@
     }
     if (previewFileLabel) previewFileLabel.textContent = 'index.html';
     previewEl.hidden = false;
-    requestAnimationFrame(() => previewEl.classList.add('open'));
   }
   function closePreview() {
     if (!previewEl) return;
-    previewEl.classList.remove('open');
-    setTimeout(() => { previewEl.hidden = true; if (previewFrame) previewFrame.srcdoc = ''; }, 220);
+    previewEl.hidden = true;
+    if (previewFrame) previewFrame.srcdoc = '';
   }
   const previewBtn = $('#btn-preview');
   if (previewBtn) previewBtn.addEventListener('click', openPreview);
